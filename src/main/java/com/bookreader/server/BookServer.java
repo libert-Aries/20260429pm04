@@ -5,6 +5,7 @@ import com.bookreader.common.Config;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,6 +31,7 @@ public class BookServer {
     public void start() {
         try {
             serverSocket = new ServerSocket(port);
+            serverSocket.setSoTimeout(1000);
             running.set(true);
             
             System.out.println("========================================");
@@ -47,23 +49,21 @@ public class BookServer {
             while (running.get()) {
                 try {
                     System.out.println("等待客户端连接... 当前状态: " + connectionManager.getQueueStatus());
-                    Socket socket = serverSocket.accept();
+                    Socket socket;
+                    try {
+                        socket = serverSocket.accept();
+                    } catch (SocketTimeoutException e) {
+                        continue;
+                    }
                     
                     if (!running.get()) {
-                        socket.close();
+                        closeSocket(socket);
                         break;
                     }
                     
                     System.out.println("新连接请求: " + socket.getInetAddress());
+                    handleConnection(socket);
                     
-                    if (connectionManager.tryAcquire()) {
-                        connectionManager.incrementActiveConnections();
-                        System.out.println("连接已接受，活跃连接: " + connectionManager.getActiveConnections());
-                        threadPool.execute(new ClientHandler(socket));
-                    } else {
-                        System.out.println("连接数已达上限，客户端将进入排队");
-                        handleQueuedConnection(socket);
-                    }
                 } catch (IOException e) {
                     if (running.get()) {
                         System.err.println("接受连接时出错: " + e.getMessage());
@@ -78,37 +78,56 @@ public class BookServer {
         }
     }
     
-    private void handleQueuedConnection(Socket socket) {
+    private void handleConnection(Socket socket) {
         threadPool.execute(() -> {
             try {
-                System.out.println("排队处理线程启动，等待可用槽位...");
+                int initialQueueSize = connectionManager.getQueueSize();
+                int availableSlots = connectionManager.getAvailableSlots();
                 
-                while (running.get() && !connectionManager.tryAcquire()) {
-                    System.out.println("等待中... 可用槽位: " + connectionManager.getAvailableSlots());
-                    Thread.sleep(Config.QUEUE_WAIT_TIME);
+                if (availableSlots > 0) {
+                    if (connectionManager.tryAcquire()) {
+                        System.out.println("连接已接受，活跃连接: " + connectionManager.getActiveConnections());
+                        processClient(socket);
+                        return;
+                    }
                 }
                 
-                if (!running.get()) {
-                    socket.close();
-                    return;
-                }
+                System.out.println("连接数已达上限，客户端进入排队，当前排队位置: " + (initialQueueSize + 1));
                 
-                connectionManager.incrementActiveConnections();
-                System.out.println("排队客户端已获得连接，开始处理...");
-                threadPool.execute(new ClientHandler(socket));
-                
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                System.err.println("排队等待被中断");
                 try {
-                    socket.close();
-                } catch (IOException ex) {
-                    // ignore
+                    connectionManager.acquire();
+                    System.out.println("排队客户端已获得连接，开始处理...");
+                    processClient(socket);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    System.err.println("排队等待被中断: " + socket.getInetAddress());
+                    closeSocket(socket);
                 }
-            } catch (IOException e) {
-                System.err.println("处理排队连接时出错: " + e.getMessage());
+                
+            } catch (Exception e) {
+                System.err.println("处理连接时出错: " + e.getMessage());
+                closeSocket(socket);
             }
         });
+    }
+    
+    private void processClient(Socket socket) {
+        try {
+            ClientHandler handler = new ClientHandler(socket);
+            handler.run();
+        } catch (Exception e) {
+            System.err.println("客户端处理异常: " + e.getMessage());
+        }
+    }
+    
+    private void closeSocket(Socket socket) {
+        if (socket != null && !socket.isClosed()) {
+            try {
+                socket.close();
+            } catch (IOException e) {
+                // ignore
+            }
+        }
     }
     
     public void stop() {

@@ -197,7 +197,7 @@ public class BookClientUI {
         
         client.getBookInfo(book.getId());
         int startPage = client.getCurrentPage();
-        PageContent page = client.getCurrentPage();
+        PageContent page = client.getCurrentPageContent();
         
         if (page == null) {
             System.out.println("无法打开图书");
@@ -219,7 +219,7 @@ public class BookClientUI {
                 page = client.nextPage();
                 if (page == null) {
                     System.out.println("已经是最后一页了");
-                    page = client.getCurrentPage();
+                    page = client.getCurrentPageContent();
                 }
                 continue;
             }
@@ -229,7 +229,7 @@ public class BookClientUI {
                     page = client.previousPage();
                     if (page == null) {
                         System.out.println("已经是第一页了");
-                        page = client.getCurrentPage();
+                        page = client.getCurrentPageContent();
                     }
                     break;
                     
@@ -237,7 +237,7 @@ public class BookClientUI {
                     page = client.nextPage();
                     if (page == null) {
                         System.out.println("已经是最后一页了");
-                        page = client.getCurrentPage();
+                        page = client.getCurrentPageContent();
                     }
                     break;
                     
@@ -248,7 +248,7 @@ public class BookClientUI {
                         page = client.goToPage(pageNum);
                         if (page == null) {
                             System.out.println("无效的页码");
-                            page = client.getCurrentPage();
+                            page = client.getCurrentPageContent();
                         }
                     } catch (NumberFormatException e) {
                         System.out.println("请输入有效的数字");
