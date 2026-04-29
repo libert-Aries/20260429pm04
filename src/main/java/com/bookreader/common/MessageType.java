@@ -17,5 +17,9 @@ public enum MessageType {
     LOGOUT,
     QUEUE_POSITION,
     QUEUE_NOTIFY,
+    CANCEL_QUEUE,
+    QUEUE_CANCELLED,
+    HEARTBEAT,
+    HEARTBEAT_ACK,
     ERROR
 }

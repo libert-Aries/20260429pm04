@@ -16,19 +16,32 @@ public class ClientHandler implements Runnable {
     private int currentPage;
     private boolean isLoggedIn;
     private volatile boolean running;
+    private final boolean ioStreamsProvided;
     
     public ClientHandler(Socket socket) {
         this.socket = socket;
         this.isLoggedIn = false;
         this.running = true;
+        this.ioStreamsProvided = false;
+    }
+    
+    public ClientHandler(Socket socket, ObjectInputStream input, ObjectOutputStream output) {
+        this.socket = socket;
+        this.input = input;
+        this.output = output;
+        this.isLoggedIn = false;
+        this.running = true;
+        this.ioStreamsProvided = true;
     }
     
     @Override
     public void run() {
         try {
-            output = new ObjectOutputStream(socket.getOutputStream());
-            output.flush();
-            input = new ObjectInputStream(socket.getInputStream());
+            if (!ioStreamsProvided) {
+                output = new ObjectOutputStream(socket.getOutputStream());
+                output.flush();
+                input = new ObjectInputStream(socket.getInputStream());
+            }
             
             System.out.println("客户端已连接: " + socket.getInetAddress());
             
@@ -320,20 +333,22 @@ public class ClientHandler implements Runnable {
             }
         }
         
-        try {
-            if (input != null) {
-                input.close();
+        if (!ioStreamsProvided) {
+            try {
+                if (input != null) {
+                    input.close();
+                }
+            } catch (IOException e) {
+                System.err.println("关闭输入流时出错: " + e.getMessage());
             }
-        } catch (IOException e) {
-            System.err.println("关闭输入流时出错: " + e.getMessage());
-        }
-        
-        try {
-            if (output != null) {
-                output.close();
+            
+            try {
+                if (output != null) {
+                    output.close();
+                }
+            } catch (IOException e) {
+                System.err.println("关闭输出流时出错: " + e.getMessage());
             }
-        } catch (IOException e) {
-            System.err.println("关闭输出流时出错: " + e.getMessage());
         }
         
         try {
